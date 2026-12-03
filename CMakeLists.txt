@@ -7,23 +7,30 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# --- Working CLI target -----------------------------------------------------
-# Requires Capstone (apt: libcapstone-dev / brew: capstone / vcpkg: capstone).
+add_library(disasm_analysis STATIC src/analysis.cpp)
+target_include_directories(disasm_analysis PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(disasm_analysis PRIVATE -Wall -Wextra)
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(CAPSTONE REQUIRED capstone)
 
+add_library(disasm_engine STATIC src/engine.cpp)
+target_include_directories(disasm_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CAPSTONE_INCLUDE_DIRS})
+target_compile_options(disasm_engine PRIVATE -Wall -Wextra)
+target_link_libraries(disasm_engine PUBLIC disasm_analysis ${CAPSTONE_LIBRARIES})
+target_link_directories(disasm_engine PUBLIC ${CAPSTONE_LIBRARY_DIRS})
+
 add_executable(disasm-view src/main.cpp)
 target_compile_options(disasm-view PRIVATE -Wall -Wextra)
-target_include_directories(disasm-view PRIVATE ${CAPSTONE_INCLUDE_DIRS})
-target_link_libraries(disasm-view PRIVATE ${CAPSTONE_LIBRARIES})
-target_link_directories(disasm-view PRIVATE ${CAPSTONE_LIBRARY_DIRS})
+target_link_libraries(disasm-view PRIVATE disasm_engine)
 
-# --- GUI frontend (Dear ImGui, with a control-flow graph view) --------------
-# Build with: cmake -DBUILD_GUI=ON ..
-# This pulls in Dear ImGui so the GUI target has somewhere to grow from; the
-# CLI above is fully functional on its own and does not need this.
-option(BUILD_GUI "Fetch Dear ImGui and prepare the GUI frontend target" OFF)
+enable_testing()
+add_executable(disasm_tests tests/test_disasm.cpp)
+target_compile_options(disasm_tests PRIVATE -Wall -Wextra)
+target_link_libraries(disasm_tests PRIVATE disasm_analysis)
+add_test(NAME disasm_tests COMMAND disasm_tests)
 
+option(BUILD_GUI "Build the Dear ImGui GUI frontend (disasm-view-gui)" OFF)
 if(BUILD_GUI)
     include(FetchContent)
     FetchContent_Declare(
@@ -33,14 +40,22 @@ if(BUILD_GUI)
     )
     FetchContent_MakeAvailable(imgui)
 
-    find_package(glfw3 QUIET)
-    if(NOT glfw3_FOUND)
-        message(WARNING "glfw3 not found — install libglfw3-dev to build the GUI target. "
-                         "Dear ImGui sources were still fetched to ${imgui_SOURCE_DIR}.")
-    endif()
+    find_package(glfw3 REQUIRED)
+    find_package(OpenGL REQUIRED)
 
-    message(STATUS "Dear ImGui fetched at ${imgui_SOURCE_DIR}.")
-    message(STATUS "TODO: add a disasm-view-gui target (src/gui_main.cpp) backed by GLFW + OpenGL3,")
-    message(STATUS "      reusing the Capstone disassembly loop in src/main.cpp as a library,")
-    message(STATUS "      plus a simple jump/branch graph view (candidate: ImNodes or hand-rolled).")
+    add_executable(disasm-view-gui
+        src/gui_main.cpp
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+    )
+    target_include_directories(disasm-view-gui PRIVATE
+        ${imgui_SOURCE_DIR}
+        ${imgui_SOURCE_DIR}/backends
+    )
+    target_compile_options(disasm-view-gui PRIVATE -Wall -Wextra)
+    target_link_libraries(disasm-view-gui PRIVATE disasm_engine glfw OpenGL::GL)
 endif()
