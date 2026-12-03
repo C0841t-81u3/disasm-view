@@ -1,5 +1,5 @@
 GitHub "About" description:
-CLI disassembler powered by Capstone (x86/x64/ARM/ARM64) — Dear ImGui GUI with a control-flow graph view in progress.
+CLI disassembler powered by Capstone (x86/x64/ARM/ARM64) — Dear ImGui GUI with a control-flow graph view included.
 
 GitHub "Topics" (tags):
 cpp, capstone, disassembler, reverse-engineering, x86, arm, binary-analysis, cli-tool
